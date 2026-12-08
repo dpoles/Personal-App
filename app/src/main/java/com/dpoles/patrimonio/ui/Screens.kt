@@ -41,7 +41,8 @@ private fun Dot(color: Color) = Box(Modifier.size(10.dp).background(color, Circl
 @Composable
 fun HomeScreen(
     bal: List<BalRow>, onAdd: () -> Unit, onEdit: (Long) -> Unit, onImport: () -> Unit,
-    liveDelta: Double = 0.0, invGrowth: Double = 0.0, taxNow: Double = 0.0, taxProj: Double = 0.0,
+    azNow: Double? = null, monNow: Double? = null, isLive: Boolean = false,
+    invGrowth: Double = 0.0, taxNow: Double = 0.0, taxProj: Double = 0.0,
 ) {
     if (bal.isEmpty()) {
         EmptyState("💰", "Il tuo patrimonio", "Registra il primo mese: entrate, uscite e quanto hai su conti, depositi e investimenti.", "Aggiungi il primo mese", onAdd, "oppure importa da Excel" to onImport)
@@ -64,6 +65,11 @@ fun HomeScreen(
     }
     val curIdx = bal.indexOfLast { it.type == 'C' }.takeIf { it >= 0 } ?: bal.indexOfLast { !it.isProjection }
     val cur = bal[curIdx]
+    // azioni e monetari: valore degli acquisti ai prezzi più recenti; il resto resta quello registrato nel mese
+    val az = azNow ?: cur.azioni
+    val mon = monNow ?: cur.monetari
+    val liveDelta = (az - cur.azioni) + (mon - cur.monetari)
+    val totalNow = cur.total + liveDelta
     val prev = bal.getOrNull(curIdx - 1)
     val yearAgo = bal.getOrNull(curIdx - 12)
 
@@ -77,7 +83,7 @@ fun HomeScreen(
     Page {
         Spacer(Modifier.height(4.dp))
         GlassCard {
-            Label(if (sel == null) "Patrimonio · ${monthLong(cur.date)}" + (if (liveDelta != 0.0) " · live" else "") else
+            Label(if (sel == null) "Patrimonio · ${monthLong(cur.date)}" + (if (isLive) " · live" else if (liveDelta != 0.0) " · prezzi più recenti" else "") else
                 monthLong(shown.date) + if (shown.isProjection) " · previsione" else "")
             Spacer(Modifier.height(6.dp))
             if (sel == null) CountUp(cur.total + liveDelta, BigNumber)
@@ -105,11 +111,9 @@ fun HomeScreen(
         }
 
         // Composizione
-        val others = cur.azioni + cur.monetari + cur.santander
-        val liquid = max(0.0, cur.total - others)
         val slices = listOf(
-            Slice("Azioni (ETF)", cur.azioni, Pal.Violet), Slice("Monetari", cur.monetari, Pal.Cyan),
-            Slice("Conto deposito", cur.santander, Pal.Amber), Slice("Liquidità e c/c", liquid, Pal.Blue),
+            Slice("Azioni (ETF)", az, Pal.Violet), Slice("Monetari", mon, Pal.Cyan),
+            Slice("Conto deposito", cur.santander, Pal.Amber), Slice("Liquidità e c/c", max(0.0, cur.cash), Pal.Blue),
         )
         GlassCard {
             Label("Composizione")
@@ -118,7 +122,7 @@ fun HomeScreen(
                 Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
                     Donut(slices, Modifier.fillMaxSize())
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(pct(cur.azioni / cur.total, 0), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(pct(az / totalNow, 0), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         Text("azioni", color = Pal.Muted, fontSize = 11.sp)
                     }
                 }
@@ -130,7 +134,7 @@ fun HomeScreen(
                                 Text(s.label, fontSize = 12.sp, color = Pal.Muted, maxLines = 1)
                                 Text(eur(s.value), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             }
-                            Text(pct(s.value / cur.total, 0), color = Pal.Muted, fontSize = 12.sp)
+                            Text(pct(s.value / totalNow, 0), color = Pal.Muted, fontSize = 12.sp)
                         }
                     }
                 }

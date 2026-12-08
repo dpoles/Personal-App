@@ -19,7 +19,10 @@ private fun serialToDate(d: Double): LocalDate = LocalDate.of(1899, 12, 30).plus
 object ExcelImport {
     val SHEETS = listOf("Bal", "Rif", "Azioni", "Monetari")
 
-    data class Result(val db: Db, val months: Int, val vehicles: Int, val fills: Int, val lots: Int)
+    data class Result(
+        val db: Db, val months: Int, val vehicles: Int, val fills: Int, val lots: Int,
+        val excluded: List<String> = emptyList(),   // acquisti che il totale del foglio non conteggia (probabili vendite)
+    )
 
     private fun id() = Random.nextLong(1, Long.MAX_VALUE)
 
@@ -29,10 +32,12 @@ object ExcelImport {
         val prices = mutableMapOf<String, Double>()
         val symbols = mutableMapOf<String, String>()
         val taxes = mutableMapOf<String, Double>()
-        val lots = lots(g["Azioni"] ?: error("Foglio 'Azioni' mancante"), AZIONI, prices, symbols, taxes) +
-            lots(g["Monetari"] ?: error("Foglio 'Monetari' mancante"), MONETARI, prices, symbols, taxes)
-        val db = Db(months, vehicles, fills, lots, prices, symbols, taxRates = taxes)
-        return Result(db, months.size, vehicles.size, fills.count { it.amount > 0 }, lots.size)
+        val hints = mutableMapOf<String, List<String>>()
+        val excluded = mutableListOf<String>()
+        val lots = lots(g["Azioni"] ?: error("Foglio 'Azioni' mancante"), AZIONI, prices, hints, taxes, excluded) +
+            lots(g["Monetari"] ?: error("Foglio 'Monetari' mancante"), MONETARI, prices, hints, taxes, excluded)
+        val db = Db(months, vehicles, fills, lots, prices, taxRates = taxes, symbolHints = hints)
+        return Result(db, months.size, vehicles.size, fills.count { it.amount > 0 }, lots.size, excluded)
     }
 
     // ───── Bal: un mese per riga; si importano solo i mesi reali (tipo A e C), non le stime (E) ─────
@@ -97,23 +102,44 @@ object ExcelImport {
     }
 
     // ───── Azioni / Monetari: un acquisto per riga ─────
-    private val TICKER = Regex("-([a-z0-9]{2,8})-[a-z]{2}[a-z0-9]{9}[0-9](?:-|/|$)", RegexOption.IGNORE_CASE)
+    /** Dal link Teleborsa: lo slug termina con "...-<ticker>-<codice mercato>-<ISIN>-...". */
+    private val SLUG = Regex("/([a-z0-9-]+)-[a-z]{2}[a-z0-9]{9}[0-9](?:-|/|$)", RegexOption.IGNORE_CASE)
+    private val STOP = setOf("etf", "ucits", "acc", "dist", "usd", "eur", "fund", "swap", "rate", "1c", "1d", "1a", "a", "c", "d")
 
-    private fun lots(g: Grid, kind: String, prices: MutableMap<String, Double>, symbols: MutableMap<String, String>, taxes: MutableMap<String, Double>): List<LotE> {
+    private fun hints(url: String?): List<String> {
+        val slug = url?.let { SLUG.find(it)?.groupValues?.get(1) } ?: return emptyList()
+        return slug.split('-').reversed().filter { it.length in 3..8 && it.lowercase() !in STOP && it.any(Char::isLetter) }
+            .take(3).map { it.uppercase() }
+    }
+
+    private fun lots(
+        g: Grid, kind: String, prices: MutableMap<String, Double>, hints: MutableMap<String, List<String>>,
+        taxes: MutableMap<String, Double>, excluded: MutableList<String>,
+    ): List<LotE> {
         val end = g.indices.firstOrNull { g.str(it, 0)?.startsWith("TOTALE INVESTITO", true) == true } ?: g.size
-        val out = mutableListOf<LotE>()
+        class Row(val lot: LotE, val value: Double?)
+        val rows = mutableListOf<Row>()
         for (r in 2 until end) {
             val name = g.str(r, 0) ?: continue
             val date = g.num(r, 3)?.let(::serialToDate) ?: continue
             val qty = g.num(r, 5) ?: continue
             val price = g.num(r, 4) ?: continue
-            out += LotE(id(), kind, name, date, qty, price, g.num(r, 6) ?: 0.0)
+            rows += Row(LotE(id(), kind, name, date, qty, price, g.num(r, 6) ?: 0.0), g.num(r, 10))
             g.num(r, 9)?.takeIf { it > 0 }?.let { prices["$kind|$name"] = it }   // prezzo attuale (ultima riga vince)
-            g.num(r, 13)?.takeIf { it in 0.0..0.6 }?.let { taxes["$kind|$name"] = it }   // aliquota sulle plusvalenze (colonna Tax %)
-            // simbolo per la quotazione live: ticker ricavato dal link Teleborsa (es. ...-vwce-ie00bk5bqt80 -> VWCE.DE)
-            g.str(r, 2)?.let { url -> TICKER.find(url)?.groupValues?.get(1)?.let { symbols.putIfAbsent("$kind|$name", it.uppercase() + ".DE") } }
+            g.num(r, 13)?.takeIf { it in 0.0..0.6 }?.let { taxes["$kind|$name"] = it }   // aliquota (colonna Tax %)
+            val h = hints(g.str(r, 2)); if (h.isNotEmpty()) hints.putIfAbsent("$kind|$name", h)
         }
-        return out
+        // Il totale del foglio può non includere un acquisto (es. venduto): in tal caso quello non va contato.
+        val total = if (end < g.size) g.num(end, 10) else null
+        val sum = rows.sumOf { it.value ?: 0.0 }
+        var skip: Row? = null
+        if (total != null && kotlin.math.abs(sum - total) > 1.0) {
+            skip = rows.firstOrNull { it.value != null && kotlin.math.abs(sum - it.value - total) <= 1.0 }
+        }
+        skip?.let {
+            excluded += "${it.lot.name.take(28)} del ${it.lot.date.dayOfMonth}/${it.lot.date.monthValue}/${it.lot.date.year} (${it.lot.qty.toLong()} quote)"
+        }
+        return rows.filter { it !== skip }.map { it.lot }
     }
 
     private fun LocalDate.coerceAtLeast(min: LocalDate) = if (isBefore(min)) min else this

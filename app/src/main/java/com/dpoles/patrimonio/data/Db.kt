@@ -45,6 +45,7 @@ data class Db(
     val symbols: Map<String, String> = emptyMap(),  // "kind|nome" -> simbolo per la quotazione live
     val quoteAt: Map<String, Long> = emptyMap(),    // "kind|nome" -> ora dell'ultima quotazione (ms)
     val taxRates: Map<String, Double> = emptyMap(), // "kind|nome" -> aliquota sulle plusvalenze (es. 0.26)
+    val symbolHints: Map<String, List<String>> = emptyMap(), // "kind|nome" -> parole del link da provare come simbolo
 ) {
     fun priceKey(kind: String, name: String) = "$kind|$name"
 
@@ -150,6 +151,7 @@ data class Db(
         .put("sym", JSONObject(symbols))
         .put("qat", JSONObject(quoteAt))
         .put("tax", JSONObject(taxRates))
+        .put("hint", JSONObject(symbolHints.mapValues { JSONArray(it.value) }))
         .toString()
 
     companion object {
@@ -182,6 +184,7 @@ data class Db(
                 },
                 prices = pr?.keys()?.asSequence()?.associateWith { pr.getDouble(it) } ?: emptyMap(),
                 symbols = o.optJSONObject("sym")?.let { j -> j.keys().asSequence().associateWith { j.getString(it) } } ?: emptyMap(),
+                symbolHints = o.optJSONObject("hint")?.let { j -> j.keys().asSequence().associateWith { k -> j.getJSONArray(k).let { a -> (0 until a.length()).map { a.getString(it) } } } } ?: emptyMap(),
                 taxRates = o.optJSONObject("tax")?.let { j -> j.keys().asSequence().associateWith { j.getDouble(it) } } ?: emptyMap(),
                 quoteAt = o.optJSONObject("qat")?.let { j -> j.keys().asSequence().associateWith { j.getLong(it) } } ?: emptyMap(),
             )

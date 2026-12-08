@@ -41,10 +41,8 @@ fun PatrimonioApp(db: Db, vm: MainViewModel, onImport: () -> Unit) {
     val monetari = remember(db) { db.portfolio(MONETARI) }
     val vehicles = remember(db) { db.vehicleList() }
     // Valore live: i titoli del mese registrato vengono rivalutati con le quotazioni attuali
-    val lastMonth = bal.lastOrNull()
-    val liveDelta = if (lastMonth == null) 0.0 else
-        (if (azioni.lots.isNotEmpty()) azioni.value - lastMonth.azioni else 0.0) +
-            (if (monetari.lots.isNotEmpty()) monetari.value - lastMonth.monetari else 0.0)
+    val azNow = if (azioni.lots.isNotEmpty()) azioni.value else null
+    val monNow = if (monetari.lots.isNotEmpty()) monetari.value else null
     val invGrowth = (azioni.projValue - azioni.value) + (monetari.projValue - monetari.value)
     val taxNow = azioni.taxDue + monetari.taxDue
     val taxProj = azioni.projTax + monetari.projTax
@@ -94,7 +92,7 @@ fun PatrimonioApp(db: Db, vm: MainViewModel, onImport: () -> Unit) {
             ) { pad ->
                 Box(Modifier.padding(pad)) {
                     when (tab) {
-                        0 -> HomeScreen(bal, onAdd = ::add, onEdit = { sheet = Sheet.EditMonth(it) }, onImport = { importMenu = true }, liveDelta = liveDelta, invGrowth = invGrowth, taxNow = taxNow, taxProj = taxProj)
+                        0 -> HomeScreen(bal, onAdd = ::add, onEdit = { sheet = Sheet.EditMonth(it) }, onImport = { importMenu = true }, azNow = azNow, monNow = monNow, isLive = quotes.isNotEmpty(), invGrowth = invGrowth, taxNow = taxNow, taxProj = taxProj)
                         1 -> PortfolioScreen(azioni, Pal.Violet, "azioni", ::add, { sheet = Sheet.EditLot(it) }, { sheet = Sheet.EditPrice(AZIONI, it) }, quotes.filterKeys { it.startsWith("$AZIONI|") }, quoteError, vm::refreshQuotes)
                         2 -> PortfolioScreen(monetari, Pal.Cyan, "monetari", ::add, { sheet = Sheet.EditLot(it) }, { sheet = Sheet.EditPrice(MONETARI, it) }, quotes.filterKeys { it.startsWith("$MONETARI|") }, quoteError, vm::refreshQuotes)
                         else -> FuelScreen(vehicles, vehIdx, { vehIdx = it }, { sheet = Sheet.NewFill(it ?: currentVehicle).takeIf { _ -> it != null } ?: Sheet.NewFill(null) }, { sheet = Sheet.EditFill(it) }, { sheet = Sheet.EditVehicle(it) })
@@ -109,6 +107,7 @@ fun PatrimonioApp(db: Db, vm: MainViewModel, onImport: () -> Unit) {
                     text = {
                         Text(
                             "${p.result.months} mesi, ${p.result.vehicles} veicoli (${p.result.fills} rifornimenti), ${p.result.lots} acquisti." +
+                                (if (p.result.excluded.isNotEmpty()) "\n\nEsclusi dal conteggio perché il totale del foglio non li include (probabile vendita): " + p.result.excluded.joinToString("; ") + "." else "") +
                                 if (p.replacing) "\n\nI dati attuali dell'app verranno sostituiti." else ""
                         )
                     },

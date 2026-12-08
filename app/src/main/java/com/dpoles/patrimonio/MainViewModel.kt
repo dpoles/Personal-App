@@ -41,18 +41,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val quotes = MutableStateFlow<Map<String, Quote>>(emptyMap())   // "kind|nome" -> quotazione live
     val quoteError = MutableStateFlow<String?>(null)
     private var quoting = false
+    private val resolveTried = HashSet<String>()
+
+    /** Prova i possibili simboli (es. VWCE.DE, XEON.DE) e tiene il primo il cui prezzo è vicino a quello del foglio. */
+    private fun resolveSymbol(price: Double, hints: List<String>): String? {
+        for (h in hints) for (cand in listOfNotNull(h, h.drop(2).takeIf { h.startsWith("ET") && h.length > 4 })) for (suf in listOf(".DE", ".MI")) {
+            val q = runCatching { QuoteApi.fetch(cand + suf) }.getOrNull() ?: continue
+            if (q.currency == "EUR" && price > 0 && kotlin.math.abs(q.price / price - 1) < 0.10) return cand + suf
+        }
+        return null
+    }
 
     /** Aggiorna le quotazioni in tempo reale degli strumenti che hanno un simbolo; il prezzo attuale viene salvato. */
     fun refreshQuotes() {
         if (quoting) return
-        val d = _db.value
-        val targets = listOf(AZIONI, MONETARI).flatMap { k ->
-            d.portfolio(k).instruments.mapNotNull { i -> i.symbol?.let { Triple(d.priceKey(k, i.name), i.name, it) } }
-        }
-        if (targets.isEmpty()) return
         quoting = true
         viewModelScope.launch {
             try {
+                // 1) simboli ancora da trovare (import dal foglio): una sola volta per sessione
+                val d0 = _db.value
+                val pending = listOf(AZIONI, MONETARI).flatMap { k ->
+                    d0.portfolio(k).instruments.mapNotNull { i ->
+                        val key = d0.priceKey(k, i.name)
+                        val hints = d0.symbolHints[key]
+                        if (d0.symbols[key] == null && !hints.isNullOrEmpty() && resolveTried.add(key)) Triple(key, i.price, hints) else null
+                    }
+                }
+                if (pending.isNotEmpty()) {
+                    val found = withContext(Dispatchers.IO) { pending.mapNotNull { (key, price, h) -> resolveSymbol(price, h)?.let { key to it } } }
+                    if (found.isNotEmpty()) mutate { db -> db.copy(symbols = db.symbols + found) }
+                }
+                // 2) quotazioni
+                val d = _db.value
+                val targets = listOf(AZIONI, MONETARI).flatMap { k ->
+                    d.portfolio(k).instruments.mapNotNull { i -> i.symbol?.let { Triple(d.priceKey(k, i.name), i.name, it) } }
+                }
+                if (targets.isEmpty()) return@launch
                 val res = withContext(Dispatchers.IO) {
                     coroutineScope { targets.map { t -> async { t to runCatching { QuoteApi.fetch(t.third) } } }.awaitAll() }
                 }
@@ -60,7 +84,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 for ((t, r) in res) {
                     val q = r.getOrNull()
                     when {
-                        q == null -> errors += r.exceptionOrNull()?.message ?: "${t.third}: non disponibile"
+                        q == null -> errors += "${t.third}: quotazione non disponibile (controlla il simbolo)"
                         q.currency != "EUR" -> errors += "${t.third} è quotato in ${q.currency}: non convertito"
                         else -> ok[t.first] = q
                     }
