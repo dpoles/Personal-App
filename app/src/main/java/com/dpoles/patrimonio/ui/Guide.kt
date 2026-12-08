@@ -36,7 +36,10 @@ fun guideSections(tab: Int): List<Pair<String, String>> = when (tab) {
         "Proiezione a fine anno" to "Patrimonio di oggi + crescita prevista degli investimenti + risparmio medio mensile × mesi che mancano. È una stima, non una previsione di mercato.",
     )
     1, 2 -> listOf(
-        "Valore" to "Somma, per ogni acquisto, di quote × prezzo attuale dello strumento.",
+        "Valore netto (in alto)" to "Valore lordo − tasse stimate: è quanto resterebbe vendendo oggi.",
+        "Valore lordo" to "Somma, per ogni acquisto, di quote × prezzo attuale dello strumento, prima delle tasse.",
+        "Interessi lordi %" to "Plusvalenza lorda ÷ capitale versato.",
+        "Interessi netti %" to "(Plusvalenza lorda − tasse stimate) ÷ capitale versato.",
         "Capitale versato" to "Ciò che hai pagato davvero = capitale investito (quote × prezzo di acquisto) + commissioni.",
         "Plusvalenza lorda" to "Valore attuale − capitale versato (commissioni comprese). La % è plusvalenza ÷ capitale versato.",
         "Tasse stimate" to "Aliquota dello strumento × plusvalenza complessiva dello strumento, solo se positiva (le perdite non generano imposta). L'aliquota si modifica toccando il prezzo dello strumento.",

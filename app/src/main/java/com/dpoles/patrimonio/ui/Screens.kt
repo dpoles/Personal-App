@@ -272,13 +272,24 @@ fun PortfolioScreen(
         Spacer(Modifier.height(4.dp))
         GlassCard {
             val s = sel?.let { series.getOrNull(it) }
-            Label(if (s == null) "Valore $unit" else "Versato al " + dayMonth(s.first), info = if (s == null) "Valore = somma, per ogni acquisto, di quote × prezzo attuale dello strumento.\n\nOggi: ${eur(p.value)}. Il grafico mostra invece il capitale versato nel tempo (toccalo per vedere i singoli punti)." else null)
+            val netPct = if (p.invested > 0) p.netGain / p.invested else null
+            Label(
+                if (s == null) "Valore netto $unit" else "Versato al " + dayMonth(s.first),
+                info = if (s == null) "Valore netto = valore lordo − tasse stimate.\n\n" +
+                    "• Valore lordo: somma, per ogni acquisto, di quote × prezzo attuale = ${eur(p.value)}\n" +
+                    "• Tasse stimate sulle plusvalenze: ${eur(p.taxDue, 2)}\n" +
+                    "• Valore netto: ${eur(p.netValue)}\n\n" +
+                    "Interessi lordi % = plusvalenza lorda ÷ capitale versato = ${signed(p.gain)} ÷ ${eur(p.invested)}" + (p.gainPct?.let { " = ${sPct(it)}" } ?: "") + ".\n" +
+                    "Interessi netti % = (plusvalenza − tasse) ÷ capitale versato = ${signed(p.netGain)} ÷ ${eur(p.invested)}" + (netPct?.let { " = ${sPct(it)}" } ?: "") + ".\n\n" +
+                    "Il grafico mostra il capitale versato nel tempo (toccalo per vedere i singoli punti)." else null,
+            )
             Spacer(Modifier.height(6.dp))
-            if (s == null) CountUp(p.value, BigNumber) else Text(eur(s.second), style = BigNumber, maxLines = 1)
+            if (s == null) CountUp(p.netValue, BigNumber) else Text(eur(s.second), style = BigNumber, maxLines = 1)
+            if (s == null) Text("Lordo " + eur(p.value) + " · tasse " + eur(p.taxDue), color = Pal.Muted, fontSize = 14.sp)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DeltaChip(signed(p.gain) + (p.gainPct?.let { " · " + pct(it) } ?: "") + " lordo", p.gain >= 0)
-                DeltaChip(signed(p.netGain) + " netto", p.netGain >= 0)
+                DeltaChip("Interessi lordi " + (p.gainPct?.let { sPct(it) } ?: "–"), p.gain >= 0)
+                DeltaChip("Interessi netti " + (netPct?.let { sPct(it) } ?: "–"), p.netGain >= 0)
             }
             val hasSymbol = p.instruments.any { it.symbol != null }
             val liveAt = p.instruments.mapNotNull { it.quoteAt }.maxOrNull()
@@ -340,7 +351,11 @@ fun PortfolioScreen(
                         (p.gainPct?.let { "\nIn percentuale: plusvalenza ÷ capitale versato = ${pct(it, 2)}." } ?: "") +
                         "\n\n\"Lordo\" significa prima delle tasse.",
                 )
-                Stat("Valore attuale", eur(p.value), Modifier.weight(1f), info = "Somma, per ogni acquisto, di quote × prezzo attuale dello strumento. Il prezzo è la quotazione rilevata (vedi sotto) oppure l'ultimo prezzo salvato.")
+                Stat(
+                    "Plusvalenza netta", signed(p.netGain), Modifier.weight(1f), if (p.netGain >= 0) Pal.Emerald else Pal.Rose,
+                    info = "Plusvalenza netta = plusvalenza lorda − tasse stimate = ${signed(p.gain)} − ${eur(p.taxDue, 2)} = ${signed(p.netGain)}." +
+                        (if (p.invested > 0) "\nInteressi netti % = ${signed(p.netGain)} ÷ ${eur(p.invested)} = ${sPct(p.netGain / p.invested)}." else ""),
+                )
             }
         }
 
@@ -354,8 +369,8 @@ fun PortfolioScreen(
                         "\n\nTotale stimato: ${eur(p.taxDue, 2)}.\n\nL'aliquota si modifica toccando il prezzo dello strumento. Il bollo non è incluso.",
                 )
                 Stat(
-                    "Valore netto", eur(p.netValue), Modifier.weight(1f),
-                    info = "Valore netto = valore attuale − tasse stimate = ${eur(p.value)} − ${eur(p.taxDue, 2)} = ${eur(p.netValue)}.\n\nÈ quanto resterebbe vendendo oggi. Il guadagno netto è ${signed(p.netGain)} (lordo ${signed(p.gain)}).",
+                    "Valore lordo", eur(p.value), Modifier.weight(1f),
+                    info = "Valore lordo = somma, per ogni acquisto, di quote × prezzo attuale dello strumento = ${eur(p.value)}.\n\nIl prezzo è la quotazione rilevata (vedi sotto) oppure l'ultimo prezzo salvato.\nMeno le tasse stimate (${eur(p.taxDue, 2)}) dà il valore netto in alto: ${eur(p.netValue)}.",
                 )
             }
         }
@@ -602,3 +617,6 @@ internal fun marketOpen(): Boolean {
 
 /** Aliquota senza decimali inutili (26% invece di 26,0%). */
 fun taxPct(rate: Double): String = num(rate * 100, if ((rate * 100) % 1.0 == 0.0) 0 else 1) + "%"
+
+/** Percentuale con segno esplicito (+9,2% / −1,5%). */
+fun sPct(v: Double, decimals: Int = 2): String = (if (v >= 0) "+" else "−") + pct(kotlin.math.abs(v), decimals)
