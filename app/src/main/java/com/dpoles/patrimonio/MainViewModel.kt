@@ -119,11 +119,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Throwable) { fail(e) }
     }
 
+    /** Pacchetto e impronta SHA-1 con cui è firmata questa installazione: sono i valori che Google confronta. */
+    private fun signingInfo(): String = runCatching {
+        val app = getApplication<Application>()
+        @Suppress("DEPRECATION")
+        val pi = if (android.os.Build.VERSION.SDK_INT >= 28)
+            app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+        else app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_SIGNATURES)
+        @Suppress("DEPRECATION")
+        val sig = (if (android.os.Build.VERSION.SDK_INT >= 28) pi.signingInfo?.apkContentsSigners else pi.signatures)?.firstOrNull()
+        val sha1 = sig?.let { java.security.MessageDigest.getInstance("SHA-1").digest(it.toByteArray()).joinToString(":") { b -> "%02X".format(b) } }
+        "Nome pacchetto: ${app.packageName}\nSHA-1: ${sha1 ?: "non disponibile"}"
+    }.getOrDefault("Nome pacchetto: com.dpoles.patrimonio")
+
     private fun fail(e: Throwable) {
         importing.value = false
         val m = e.message ?: e.javaClass.simpleName
         message.value = when {
-            "UNREGISTERED_ON_API_CONSOLE" in m -> "Google non riconosce l'app. Controlla su Google Cloud il client OAuth Android: nome pacchetto com.dpoles.patrimonio e impronta SHA-1 della chiave di debug.\n\n($m)"
+            "UNREGISTERED_ON_API_CONSOLE" in m -> "Google non riconosce questa installazione.\n\nSu Google Cloud deve esistere un client OAuth di tipo Android con ESATTAMENTE questi valori:\n${signingInfo()}\n\n(Se li hai appena salvati, attendi qualche minuto.)\n\n($m)"
             e is AuthExpired -> "Sessione scaduta: riprova l'importazione."
             else -> "Import non riuscito: $m"
         }
