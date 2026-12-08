@@ -41,6 +41,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val quotes = MutableStateFlow<Map<String, Quote>>(emptyMap())   // "kind|nome" -> quotazione live
     val quoteError = MutableStateFlow<String?>(null)
     private var quoting = false
+
+    // storico delle chiusure giornaliere ("chiave|intervallo" -> chiusure)
+    val history = MutableStateFlow<Map<String, List<Close>>>(emptyMap())
+    val historyLoading = MutableStateFlow(false)
+    val historyError = MutableStateFlow<String?>(null)
+
+    fun loadHistory(key: String, symbol: String, range: String) {
+        viewModelScope.launch {
+            historyLoading.value = true
+            try {
+                val h = withContext(Dispatchers.IO) { QuoteApi.history(symbol, range) }
+                history.update { it + ("$key|$range" to h) }
+                historyError.value = null
+            } catch (e: Throwable) {
+                historyError.value = "Storico non disponibile: " + (e.message ?: e.javaClass.simpleName)
+            } finally {
+                historyLoading.value = false
+            }
+        }
+    }
     private val resolveTried = HashSet<String>()
 
     /** Prova i possibili simboli (es. VWCE.DE, XEON.DE) e tiene il primo il cui prezzo è vicino a quello del foglio. */

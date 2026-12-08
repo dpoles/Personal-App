@@ -8,6 +8,10 @@ rifornimenti di carburante. Parte vuota: i dati si inseriscono con dei moduli e 
   composizione e risparmio.
 - **Azioni** e **Monetari**: acquisti, prezzo attuale per strumento, valore e plusvalenza.
 - **Auto**: rifornimenti per veicolo, con spesa, prezzo medio, consumo e costo al km.
+- **Guida ai numeri**: ogni numero importante ha una ⓘ che spiega come è calcolato, con le cifre reali; il pulsante ❓ in alto
+  elenca le formule della sezione aperta.
+- **Capitale versato**: separa il capitale investito (quote × prezzo) dalle commissioni; la plusvalenza è sul versato.
+- **Storico**: scheda con le chiusure giornaliere (1M, 3M, 1A, 5A) di ogni strumento in portafoglio, con grafico, minimo, massimo e confronto con il carico medio.
 - **Quotazioni in tempo reale**: per ogni strumento puoi indicare un simbolo (es. `VWCE.DE`, `XEON.DE`, Xetra in euro);
   l'app aggiorna il prezzo ogni minuto (Yahoo Finance, nessuna chiave) e ricalcola valore, plusvalenza e patrimonio.
   L'import dal foglio ricava il simbolo dai link Teleborsa.

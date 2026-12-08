@@ -93,9 +93,14 @@ fun GlassCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, cont
 }
 
 @Composable
-fun Label(text: String, modifier: Modifier = Modifier) = Text(
-    text.uppercase(), modifier, color = Pal.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
-)
+fun Label(text: String, modifier: Modifier = Modifier, info: String? = null) {
+    if (info == null) Text(
+        text.uppercase(), modifier, color = Pal.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
+    ) else Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(text.uppercase(), color = Pal.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f, fill = false))
+        InfoIcon(text, info)
+    }
+}
 
 @Composable
 fun CountUp(value: Double, style: TextStyle, color: Color = Pal.Text, decimals: Int = 0) {
@@ -114,9 +119,9 @@ fun DeltaChip(text: String, positive: Boolean) {
 }
 
 @Composable
-fun Stat(label: String, value: String, modifier: Modifier = Modifier, color: Color = Pal.Text, sub: String? = null) {
+fun Stat(label: String, value: String, modifier: Modifier = Modifier, color: Color = Pal.Text, sub: String? = null, info: String? = null) {
     Column(modifier) {
-        Label(label)
+        Label(label, info = info)
         Spacer(Modifier.height(4.dp))
         Text(value, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         if (sub != null) Text(sub, color = Pal.Muted, fontSize = 12.sp)

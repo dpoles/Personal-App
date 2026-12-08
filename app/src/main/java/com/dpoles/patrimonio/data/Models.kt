@@ -95,12 +95,14 @@ data class Lot(
     val name: String, val date: LocalDate?, val buyPrice: Double?, val qty: Double?,
     val cost: Double, val curPrice: Double?, val value: Double, val gain: Double,
     val gainPct: Double?, val days: Int?, val id: Long = 0,
+    val fee: Double = 0.0,                 // commissioni pagate su questo acquisto
 )
 
 data class Instrument(
     val name: String, val price: Double, val priceSet: Boolean, val qty: Double,
     val symbol: String? = null, val quoteAt: Long? = null,
     val taxRate: Double = 0.26,
+    val avgCost: Double = 0.0,            // carico medio per quota (commissioni incluse)
 )
 
 data class Portfolio(
@@ -118,4 +120,6 @@ data class Portfolio(
     val projTax: Double = 0.0,
     val projNetGain: Double = 0.0,
     val projNetValue: Double = 0.0,
+    val principal: Double = 0.0,     // capitale effettivamente investito: quote x prezzo di acquisto
+    val fees: Double = 0.0,          // commissioni pagate (capitale versato = investito + commissioni)
 )

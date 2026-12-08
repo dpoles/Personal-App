@@ -21,7 +21,7 @@ import kotlin.math.abs
 import kotlin.math.max
 
 @Composable
-private fun Page(content: @Composable ColumnScope.() -> Unit) {
+internal fun Page(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -31,7 +31,7 @@ private fun Page(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-private val BigNumber = TextStyle(fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
+internal val BigNumber = TextStyle(fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
 
 @Composable
 private fun Dot(color: Color) = Box(Modifier.size(10.dp).background(color, CircleShape))
@@ -70,6 +70,11 @@ fun HomeScreen(
     val mon = monNow ?: cur.monetari
     val liveDelta = (az - cur.azioni) + (mon - cur.monetari)
     val totalNow = cur.total + liveDelta
+    val heroInfo = "Patrimonio totale = liquidità + conto deposito + valore azioni + valore monetari.\n\n" +
+        "• Liquidità e conto deposito: dall'ultimo mese registrato (${monthLong(cur.date)}).\n" +
+        "• Azioni e monetari: quote × prezzo più recente.\n\n" +
+        "Oggi: ${eur(cur.cash)} + ${eur(cur.santander)} + ${eur(az)} + ${eur(mon)} = ${eur(totalNow)}.\n" +
+        "Ultimo mese registrato: ${eur(cur.total)}; effetto dei prezzi più recenti: ${if (liveDelta >= 0) "+" else "−"}${eur(kotlin.math.abs(liveDelta))}."
     val prev = bal.getOrNull(curIdx - 1)
     val yearAgo = bal.getOrNull(curIdx - 12)
 
@@ -84,7 +89,7 @@ fun HomeScreen(
         Spacer(Modifier.height(4.dp))
         GlassCard {
             Label(if (sel == null) "Patrimonio · ${monthLong(cur.date)}" + (if (isLive) " · live" else if (liveDelta != 0.0) " · prezzi più recenti" else "") else
-                monthLong(shown.date) + if (shown.isProjection) " · previsione" else "")
+                monthLong(shown.date) + if (shown.isProjection) " · previsione" else "", info = if (sel == null) heroInfo else null)
             Spacer(Modifier.height(6.dp))
             if (sel == null) CountUp(cur.total + liveDelta, BigNumber)
             else Text(eur(shown.total), style = BigNumber, color = Pal.Text, maxLines = 1)
@@ -92,6 +97,7 @@ fun HomeScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (prev != null) { val d = shown.total + (if (sel == null) liveDelta else 0.0) - (bal.getOrNull(bal.indexOf(shown) - 1)?.total ?: prev.total); DeltaChip(signed(d) + " mese", d >= 0) }
                 if (yearAgo != null && sel == null) { val d = cur.total + liveDelta - yearAgo.total; DeltaChip(signed(d) + " 12 mesi", d >= 0) }
+                InfoIcon("Variazioni nel tempo", "\"mese\" = patrimonio di oggi (${eur(totalNow)}) meno il totale del mese precedente registrato" + (prev?.let { " (${eur(it.total)})" } ?: "") + ".\n\"12 mesi\" = patrimonio di oggi meno il totale registrato dodici mesi fa" + (yearAgo?.let { " (${eur(it.total)})" } ?: "") + ".")
             }
             if (sel == null && taxNow > 0) {
                 Spacer(Modifier.height(8.dp))
@@ -116,7 +122,7 @@ fun HomeScreen(
             Slice("Conto deposito", cur.santander, Pal.Amber), Slice("Liquidità e c/c", max(0.0, cur.cash), Pal.Blue),
         )
         GlassCard {
-            Label("Composizione")
+            Label("Composizione", info = "Ogni voce diviso il patrimonio totale di oggi (${eur(totalNow)}).\n\nAzioni e monetari sono ai prezzi più recenti; conto deposito e liquidità sono quelli dell'ultimo mese registrato. Le quattro voci sommano esattamente al totale.")
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
@@ -146,7 +152,7 @@ fun HomeScreen(
         if (flow.isNotEmpty()) {
             val inc = flow.map { it.income }.average(); val exp = flow.map { it.expense }.average()
             GlassCard {
-                Label("Entrate e uscite · ultimi ${flow.size} mesi")
+                Label("Entrate e uscite · ultimi ${flow.size} mesi", info = "Barre verdi = entrate, rosse = uscite di ciascun mese registrato.\n\nEntrate/mese e Uscite/mese sono le medie dei mesi mostrati. Risparmio = (entrate − uscite) ÷ entrate.")
                 Spacer(Modifier.height(14.dp))
                 PairBars(flow.map { it.income }, flow.map { it.expense }, Modifier.fillMaxWidth().height(110.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
@@ -189,7 +195,15 @@ private fun EndOfYearCard(bal: List<BalRow>, totalNow: Double, invGrowth: Double
     val saving = if (flow.isEmpty()) 0.0 else flow.map { it.saving }.average() * monthsLeft
     val projected = totalNow + invGrowth + saving
     GlassCard {
-        Label("Proiezione a fine anno · Dic ${today.year}")
+        Label(
+            "Proiezione a fine anno · Dic ${today.year}",
+            info = "Proiezione = patrimonio di oggi + crescita degli investimenti + risparmio previsto.\n\n" +
+                "• Patrimonio di oggi: ${eur(totalNow)}\n" +
+                "• Crescita investimenti: ogni acquisto detenuto da almeno 30 giorni prosegue al suo rendimento storico fino al 31 dicembre: ${signed(invGrowth)}\n" +
+                "• Risparmio: media mensile degli ultimi mesi × $monthsLeft mesi che mancano: ${signed(saving)}\n\n" +
+                "Totale: ${eur(projected)}" + (if (taxProj > 0) ". Al netto delle tasse sugli investimenti: ${eur(projected - taxProj)}." else "") +
+                "\n\nÈ una stima basata sul passato, non una previsione di mercato.",
+        )
         Spacer(Modifier.height(6.dp))
         Text(eur(projected), style = BigNumber, maxLines = 1)
         Spacer(Modifier.height(10.dp))
@@ -258,7 +272,7 @@ fun PortfolioScreen(
         Spacer(Modifier.height(4.dp))
         GlassCard {
             val s = sel?.let { series.getOrNull(it) }
-            Label(if (s == null) "Valore $unit" else "Versato al " + dayMonth(s.first))
+            Label(if (s == null) "Valore $unit" else "Versato al " + dayMonth(s.first), info = if (s == null) "Valore = somma, per ogni acquisto, di quote × prezzo attuale dello strumento.\n\nOggi: ${eur(p.value)}. Il grafico mostra invece il capitale versato nel tempo (toccalo per vedere i singoli punti)." else null)
             Spacer(Modifier.height(6.dp))
             if (s == null) CountUp(p.value, BigNumber) else Text(eur(s.second), style = BigNumber, maxLines = 1)
             Spacer(Modifier.height(8.dp))
@@ -297,21 +311,61 @@ fun PortfolioScreen(
         }
 
         GlassCard {
+            Label(
+                "Capitale versato",
+                info = "Capitale versato = ciò che hai pagato davvero = capitale investito + commissioni.\n\n" +
+                    "• Investito: somma di quote × prezzo di acquisto = ${eur(p.principal, 2)}\n" +
+                    "• Commissioni: somma delle commissioni dei singoli acquisti = ${eur(p.fees, 2)}" +
+                    (if (p.principal > 0) " (${pct(p.fees / p.principal, 2)} dell'investito)" else "") + "\n" +
+                    "• Versato: ${eur(p.invested, 2)}\n\n" +
+                    "La plusvalenza è calcolata sul capitale versato: le commissioni sono un costo.",
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(eur(p.invested), style = BigNumber.copy(fontSize = 32.sp), maxLines = 1)
+            Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth()) {
-                Stat("Investito", eur(p.invested), Modifier.weight(1f))
-                Stat("Plusvalenza lorda", signed(p.gain), Modifier.weight(1f), if (p.gain >= 0) Pal.Emerald else Pal.Rose)
+                Stat("Investito (quote)", eur(p.principal), Modifier.weight(1f))
+                Stat(
+                    "Commissioni", eur(p.fees, 2), Modifier.weight(1f), Pal.Amber,
+                    sub = if (p.principal > 0) pct(p.fees / p.principal, 2) + " dell'investito" else null,
+                )
             }
         }
 
         GlassCard {
             Row(Modifier.fillMaxWidth()) {
-                Stat("Tasse stimate", eur(p.taxDue), Modifier.weight(1f), Pal.Amber)
-                Stat("Valore netto", eur(p.netValue), Modifier.weight(1f))
+                Stat(
+                    "Plusvalenza lorda", signed(p.gain), Modifier.weight(1f), if (p.gain >= 0) Pal.Emerald else Pal.Rose,
+                    info = "Plusvalenza lorda = valore attuale − capitale versato.\n\n${eur(p.value)} − ${eur(p.invested)} = ${signed(p.gain)}" +
+                        (p.gainPct?.let { "\nIn percentuale: plusvalenza ÷ capitale versato = ${pct(it, 2)}." } ?: "") +
+                        "\n\n\"Lordo\" significa prima delle tasse.",
+                )
+                Stat("Valore attuale", eur(p.value), Modifier.weight(1f), info = "Somma, per ogni acquisto, di quote × prezzo attuale dello strumento. Il prezzo è la quotazione rilevata (vedi sotto) oppure l'ultimo prezzo salvato.")
             }
         }
 
         GlassCard {
-            Label("Proiezione a fine anno · ${dayMonth(p.projDate)}")
+            val rates = p.instruments.map { taxPct(it.taxRate) }.distinct().joinToString(" · ")
+            Row(Modifier.fillMaxWidth()) {
+                Stat(
+                    "Tasse stimate ($rates)", eur(p.taxDue), Modifier.weight(1f), Pal.Amber,
+                    info = "Tasse = aliquota di ogni strumento × la sua plusvalenza complessiva, solo se positiva (una perdita non genera imposta).\n\n" +
+                        p.instruments.joinToString("\n") { "• ${it.name.take(32)}: aliquota ${taxPct(it.taxRate)}" } +
+                        "\n\nTotale stimato: ${eur(p.taxDue, 2)}.\n\nL'aliquota si modifica toccando il prezzo dello strumento. Il bollo non è incluso.",
+                )
+                Stat(
+                    "Valore netto", eur(p.netValue), Modifier.weight(1f),
+                    info = "Valore netto = valore attuale − tasse stimate = ${eur(p.value)} − ${eur(p.taxDue, 2)} = ${eur(p.netValue)}.\n\nÈ quanto resterebbe vendendo oggi. Il guadagno netto è ${signed(p.netGain)} (lordo ${signed(p.gain)}).",
+                )
+            }
+        }
+
+        GlassCard {
+            Label(
+                "Proiezione a fine anno · ${dayMonth(p.projDate)}",
+                info = "Per ogni acquisto detenuto da almeno 30 giorni: guadagno giornaliero storico = plusvalenza ÷ giorni di detenzione; poi si prosegue fino al 31 dicembre. Gli acquisti più recenti restano fermi (stima prudente).\n\n" +
+                    "Valore previsto lordo: ${eur(p.projValue)}\nTasse previste: ${eur(p.projTax)}\nValore netto previsto: ${eur(p.projNetValue)}\n\nÈ una stima basata sul passato, non una previsione di mercato. Il bollo non è incluso.",
+            )
             Spacer(Modifier.height(6.dp))
             Text(eur(p.projNetValue), style = BigNumber, maxLines = 1)
             Text("valore netto previsto (lordo " + eur(p.projValue) + ")", color = Pal.Muted, fontSize = 12.sp)
@@ -324,18 +378,34 @@ fun PortfolioScreen(
             )
         }
 
-        Label("Prezzi attuali", Modifier.padding(start = 4.dp))
+        Label(
+            "Quotazione rilevata per strumento", Modifier.padding(start = 4.dp),
+            info = "Per ogni ETF: ultimo prezzo letto da Yahoo Finance con l'ora della rilevazione (si aggiorna ogni minuto con l'app aperta). Fuori orario di mercato è l'ultima chiusura.\n\nCarico medio = (quote × prezzo di acquisto + commissioni) ÷ quote: il prezzo medio che hai pagato. \"vs carico\" = prezzo ÷ carico medio − 1.\n\nToccando lo strumento puoi cambiare simbolo, prezzo manuale e aliquota.",
+        )
         p.instruments.forEach { i ->
+            val q = quotes.entries.firstOrNull { it.key.endsWith("|" + i.name) }?.value
+            val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+            val source = when {
+                q != null -> "● rilevata " + fmt.format(java.util.Date(q.timeMs)) + " · Yahoo Finance"
+                i.quoteAt != null && i.quoteAt > 0 -> "○ ultima rilevazione " + fmt.format(java.util.Date(i.quoteAt))
+                i.priceSet -> "○ prezzo del foglio / manuale"
+                else -> "○ prezzo = ultimo acquisto"
+            }
             GlassCard(onClick = { onEditPrice(i.name) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(i.name, fontWeight = FontWeight.Bold)
-                        Text(num(i.qty, 2) + " quote" + (if (!i.priceSet) " · prezzo = ultimo acquisto" else "") + (i.symbol?.let { " · $it" } ?: " · senza simbolo: tocca per attivare il live") + " · tasse " + pct(i.taxRate, 1), color = Pal.Muted, fontSize = 12.sp)
+                        Text(i.name, fontWeight = FontWeight.Bold, maxLines = 2)
+                        Text((i.symbol ?: "senza simbolo: tocca per attivare il live") + " · " + num(i.qty, 2) + " quote", color = Pal.Muted, fontSize = 12.sp)
+                        Text(source, color = if (q != null) Pal.Emerald else Pal.Muted, fontSize = 12.sp)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(eur(i.price, 2), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = accent)
-                        quotes.entries.firstOrNull { it.key.endsWith("|" + i.name) }?.value?.changePct?.let {
+                        Text(eur(i.price, 2), fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = accent)
+                        q?.changePct?.let {
                             Text((if (it >= 0) "▲ " else "▼ ") + pct(kotlin.math.abs(it), 2) + " oggi", color = if (it >= 0) Pal.Emerald else Pal.Rose, fontSize = 12.sp)
+                        }
+                        if (i.avgCost > 0) {
+                            val d = i.price / i.avgCost - 1
+                            Text("carico " + eur(i.avgCost, 2) + " · " + (if (d >= 0) "▲ " else "▼ ") + pct(kotlin.math.abs(d), 1), color = Pal.Muted, fontSize = 12.sp)
                         }
                     }
                     Text("  ✎", color = Pal.Muted)
@@ -355,7 +425,7 @@ private fun LotCard(l: Lot, onClick: (Long) -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(l.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Text(
-                    listOfNotNull(l.date?.let(::dayMonth), l.qty?.let { num(it, 2) + " quote" }, l.buyPrice?.let { "a " + eur(it, 2) }).joinToString(" · "),
+                    listOfNotNull(l.date?.let(::dayMonth), l.qty?.let { num(it, 2) + " quote" }, l.buyPrice?.let { "a " + eur(it, 2) }, if (l.fee > 0) "comm. " + eur(l.fee, 2) else null).joinToString(" · "),
                     color = Pal.Muted, fontSize = 12.sp,
                 )
             }
@@ -408,13 +478,13 @@ fun FuelScreen(
             Text("${v.fills.count { it.amount > 0 }} rifornimenti · ${num(v.liters, 0)} litri", color = Pal.Muted, fontSize = 13.sp)
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth()) {
-                Stat("Prezzo medio", v.avgPrice?.let { eur(it, 3) + "/L" } ?: "–", Modifier.weight(1f), Pal.Amber)
-                Stat("Consumo", v.kmPerLiter?.let { num(it, 1) + " km/L" } ?: "–", Modifier.weight(1f))
+                Stat("Prezzo medio", v.avgPrice?.let { eur(it, 3) + "/L" } ?: "–", Modifier.weight(1f), Pal.Amber, info = "Totale speso ÷ litri totali, considerando solo i rifornimenti con i litri indicati.\n\nSpeso ${eur(v.spent, 2)}, litri ${num(v.liters, 1)}.")
+                Stat("Consumo", v.kmPerLiter?.let { num(it, 1) + " km/L" } ?: "–", Modifier.weight(1f), info = "Chilometri tra il primo e l'ultimo rifornimento ÷ litri riforniti dopo il primo (il primo serve da base). Se hai impostato i km a inizio periodo, contano tutti i rifornimenti.\n\nÈ più preciso con i \"pieni\".")
             }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth()) {
-                Stat("Costo al km", v.costPerKm?.let { eur(it, 3) } ?: "–", Modifier.weight(1f))
-                Stat("Km percorsi", v.kmDriven?.let { num(it, 0) } ?: "–", Modifier.weight(1f))
+                Stat("Costo al km", v.costPerKm?.let { eur(it, 3) } ?: "–", Modifier.weight(1f), info = "Spesa dei rifornimenti considerati nel consumo ÷ chilometri percorsi tra il primo e l'ultimo rifornimento.")
+                Stat("Km percorsi", v.kmDriven?.let { num(it, 0) } ?: "–", Modifier.weight(1f), info = "Ultimo contachilometri registrato − chilometri di partenza (inizio periodo o primo rifornimento).")
             }
             if (v.kmPerLiter == null) {
                 Spacer(Modifier.height(12.dp))
@@ -473,7 +543,7 @@ fun FuelScreen(
 private fun ForecastCard(v: Vehicle, onSettings: () -> Unit) {
     val f = v.forecast ?: return
     GlassCard(onClick = onSettings) {
-        Label("Km a chiusura · " + dayMonth(f.endDate))
+        Label("Km a chiusura · " + dayMonth(f.endDate), info = "Km a chiusura = contachilometri a inizio periodo (${num(f.startKm, 0)}) + ritmo attuale × giorni del periodo.\n\nRitmo attuale = km percorsi dall'inizio (${num(f.driven, 0)}) ÷ giorni trascorsi" + (f.kmPerDay?.let { " = ${num(it, 1)} km/giorno" } ?: "") + ".\nIl limite, se impostato, è il contachilometri massimo che vuoi a fine periodo; il ritmo consentito è (limite − km attuali) ÷ giorni che mancano.")
         Spacer(Modifier.height(6.dp))
         if (f.projectedKm == null) {
             Text("–", style = BigNumber)
@@ -523,9 +593,12 @@ fun Empty(text: String) = Box(Modifier.fillMaxSize(), contentAlignment = Alignme
 }
 
 /** Xetra: lun–ven 9:00–17:30 (ora di Berlino). */
-private fun marketOpen(): Boolean {
+internal fun marketOpen(): Boolean {
     val t = java.time.ZonedDateTime.now(java.time.ZoneId.of("Europe/Berlin"))
     if (t.dayOfWeek.value > 5) return false
     val m = t.hour * 60 + t.minute
     return m in (9 * 60)..(17 * 60 + 30)
 }
+
+/** Aliquota senza decimali inutili (26% invece di 26,0%). */
+fun taxPct(rate: Double): String = num(rate * 100, if ((rate * 100) % 1.0 == 0.0) 0 else 1) + "%"

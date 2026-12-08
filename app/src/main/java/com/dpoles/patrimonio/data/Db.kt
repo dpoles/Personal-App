@@ -68,14 +68,15 @@ data class Db(
             Lot(
                 l.name, l.date, l.price, l.qty, cost, cur, value, value - cost,
                 if (cost > 0) (value - cost) / cost else null,
-                ChronoUnit.DAYS.between(l.date, today).toInt(), l.id,
+                ChronoUnit.DAYS.between(l.date, today).toInt(), l.id, l.fee,
             )
         }
         var run = 0.0
         val series = out.map { run += it.cost; it.date!! to run }
         val inst = ls.groupBy { it.name }.map { (n, g) ->
             val k = priceKey(kind, n)
-            Instrument(n, prices[k] ?: g.last().price, prices.containsKey(k), g.sumOf { it.qty }, symbols[k] ?: guessSymbol(n), quoteAt[k], taxRates[k] ?: DEFAULT_TAX)
+            Instrument(n, prices[k] ?: g.last().price, prices.containsKey(k), g.sumOf { it.qty }, symbols[k] ?: guessSymbol(n), quoteAt[k], taxRates[k] ?: DEFAULT_TAX,
+                g.sumOf { it.qty * it.price + it.fee } / g.sumOf { it.qty }.coerceAtLeast(1e-9))
         }
         val inv = out.sumOf { it.cost }; val v = out.sumOf { it.value }
         // Proiezione a fine anno: ogni acquisto prosegue al suo rendimento giornaliero storico
@@ -95,6 +96,7 @@ data class Db(
         return Portfolio(
             out, inv, v, v - inv, if (inv > 0) (v - inv) / inv else null, series, inst, pv, pg, end,
             tax, v - inv - tax, v - tax, projTax, pg - projTax, pv - projTax,
+            principal = ls.sumOf { it.qty * it.price }, fees = ls.sumOf { it.fee },
         )
     }
 

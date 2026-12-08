@@ -20,7 +20,7 @@ private data class Tab(val title: String, val icon: String, val fab: String)
 
 private val TABS = listOf(
     Tab("Patrimonio", "💰", "Nuovo mese"), Tab("Azioni", "📈", "Acquisto"),
-    Tab("Monetari", "🏦", "Acquisto"), Tab("Auto", "⛽", "Rifornimento"),
+    Tab("Monetari", "🏦", "Acquisto"), Tab("Storico", "📅", ""), Tab("Auto", "⛽", "Rifornimento"),
 )
 
 @Composable
@@ -34,7 +34,11 @@ fun PatrimonioApp(db: Db, vm: MainViewModel, onImport: () -> Unit) {
     val quotes by vm.quotes.collectAsStateWithLifecycle()
     val quoteError by vm.quoteError.collectAsStateWithLifecycle()
     val importing by vm.importing.collectAsStateWithLifecycle()
+    val history by vm.history.collectAsStateWithLifecycle()
+    val historyLoading by vm.historyLoading.collectAsStateWithLifecycle()
+    val historyError by vm.historyError.collectAsStateWithLifecycle()
     var importMenu by remember { mutableStateOf(false) }
+    var guide by remember { mutableStateOf(false) }
 
     val bal = remember(db) { db.balRows() }
     val azioni = remember(db) { db.portfolio(AZIONI) }
@@ -46,10 +50,15 @@ fun PatrimonioApp(db: Db, vm: MainViewModel, onImport: () -> Unit) {
     val invGrowth = (azioni.projValue - azioni.value) + (monetari.projValue - monetari.value)
     val taxNow = azioni.taxDue + monetari.taxDue
     val taxProj = azioni.projTax + monetari.projTax
+    val histItems = remember(db) {
+        listOf(AZIONI to Pal.Violet, MONETARI to Pal.Cyan).flatMap { (k, c) ->
+            db.portfolio(k).instruments.mapNotNull { i -> i.symbol?.let { HistItem(db.priceKey(k, i.name), i.name, it, c, i.avgCost) } }
+        }
+    }
     val currentVehicle = vehicles.getOrNull(vehIdx.coerceIn(0, (vehicles.size - 1).coerceAtLeast(0)))?.id
 
-    fun add() { sheet = when (tab) { 0 -> Sheet.NewMonth; 1 -> Sheet.NewLot(AZIONI); 2 -> Sheet.NewLot(MONETARI); else -> Sheet.NewFill(currentVehicle) } }
-    val empty = when (tab) { 0 -> bal.isEmpty(); 1 -> azioni.lots.isEmpty(); 2 -> monetari.lots.isEmpty(); else -> vehicles.isEmpty() }
+    fun add() { sheet = when (tab) { 0 -> Sheet.NewMonth; 1 -> Sheet.NewLot(AZIONI); 2 -> Sheet.NewLot(MONETARI); 3 -> null; else -> Sheet.NewFill(currentVehicle) } }
+    val empty = when (tab) { 0 -> bal.isEmpty(); 1 -> azioni.lots.isEmpty(); 2 -> monetari.lots.isEmpty(); 3 -> true; else -> vehicles.isEmpty() }
 
     CompositionLocalProvider(LocalHide provides hide, LocalContentColor provides Pal.Text) {
         Box(
@@ -63,6 +72,7 @@ fun PatrimonioApp(db: Db, vm: MainViewModel, onImport: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(TABS[tab].title, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                        Text("❓", fontSize = 20.sp, modifier = Modifier.clickableNoRipple { guide = true }.padding(8.dp))
                         Text("📥", fontSize = 22.sp, modifier = Modifier.clickableNoRipple { importMenu = true }.padding(8.dp))
                         Text(if (hide) "🙈" else "👁", fontSize = 22.sp, modifier = Modifier.clickableNoRipple { hide = !hide }.padding(8.dp))
                     }
@@ -95,11 +105,13 @@ fun PatrimonioApp(db: Db, vm: MainViewModel, onImport: () -> Unit) {
                         0 -> HomeScreen(bal, onAdd = ::add, onEdit = { sheet = Sheet.EditMonth(it) }, onImport = { importMenu = true }, azNow = azNow, monNow = monNow, isLive = quotes.isNotEmpty(), invGrowth = invGrowth, taxNow = taxNow, taxProj = taxProj)
                         1 -> PortfolioScreen(azioni, Pal.Violet, "azioni", ::add, { sheet = Sheet.EditLot(it) }, { sheet = Sheet.EditPrice(AZIONI, it) }, quotes.filterKeys { it.startsWith("$AZIONI|") }, quoteError, vm::refreshQuotes)
                         2 -> PortfolioScreen(monetari, Pal.Cyan, "monetari", ::add, { sheet = Sheet.EditLot(it) }, { sheet = Sheet.EditPrice(MONETARI, it) }, quotes.filterKeys { it.startsWith("$MONETARI|") }, quoteError, vm::refreshQuotes)
+                        3 -> HistoryScreen(histItems, history, historyLoading, historyError, vm::loadHistory)
                         else -> FuelScreen(vehicles, vehIdx, { vehIdx = it }, { sheet = Sheet.NewFill(it ?: currentVehicle).takeIf { _ -> it != null } ?: Sheet.NewFill(null) }, { sheet = Sheet.EditFill(it) }, { sheet = Sheet.EditVehicle(it) })
                     }
                 }
             }
             sheet?.let { s -> SheetHost(s, db, vm) { sheet = null } }
+            if (guide) GuideDialog(tab, TABS[tab].title) { guide = false }
             preview?.let { p ->
                 AlertDialog(
                     onDismissRequest = vm::cancelImport,
