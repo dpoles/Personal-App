@@ -603,8 +603,8 @@ private fun ForecastCard(v: Vehicle, onSettings: () -> Unit) {
 }
 
 @Composable
-fun Empty(text: String) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-    Text(text, color = Pal.Muted)
+fun Empty(text: String) = Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+    Text(text, color = Pal.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
 }
 
 /** Xetra: lun–ven 9:00–17:30 (ora di Berlino). */

@@ -28,9 +28,30 @@ private val RANGE_CODES = listOf("1mo", "3mo", "1y", "5y")
 fun HistoryScreen(
     items: List<HistItem>, history: Map<String, List<Close>>, loading: Boolean, error: String?,
     onLoad: (key: String, symbol: String, range: String) -> Unit,
+    missing: List<String> = emptyList(), status: String? = null, onRetry: () -> Unit = {},
 ) {
     if (items.isEmpty()) {
-        Empty("Per vedere lo storico servono acquisti di azioni o monetari con un simbolo di quotazione (es. VWCE.DE).")
+        Column(
+            Modifier.fillMaxSize().padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            Text("📅", fontSize = 44.sp)
+            Spacer(Modifier.height(16.dp))
+            Text("Storico non ancora disponibile", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                if (missing.isEmpty()) "Servono acquisti di azioni o monetari: lo storico si basa sul simbolo di quotazione (es. VWCE.DE)."
+                else "Gli strumenti in portafoglio non hanno ancora un simbolo di quotazione:\n" + missing.joinToString("\n") { "• $it" },
+                color = Pal.Muted, textAlign = TextAlign.Center, fontSize = 14.sp,
+            )
+            status?.let { Spacer(Modifier.height(10.dp)); Text(it, color = if (it.startsWith("Cerco")) Pal.Emerald else Pal.Amber, textAlign = TextAlign.Center, fontSize = 13.sp) }
+            Spacer(Modifier.height(22.dp))
+            androidx.compose.material3.Button(
+                onClick = onRetry, shape = RoundedCornerShape(50),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Pal.Emerald, contentColor = Pal.Bg),
+                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp),
+            ) { Text("Cerca i simboli ora", fontWeight = FontWeight.Bold) }
+        }
         return
     }
     var idx by rememberSaveable { mutableIntStateOf(0) }

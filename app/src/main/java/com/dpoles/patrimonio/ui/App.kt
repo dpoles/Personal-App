@@ -37,6 +37,7 @@ fun PatrimonioApp(db: Db, vm: MainViewModel, onImport: () -> Unit) {
     val history by vm.history.collectAsStateWithLifecycle()
     val historyLoading by vm.historyLoading.collectAsStateWithLifecycle()
     val historyError by vm.historyError.collectAsStateWithLifecycle()
+    val symbolStatus by vm.symbolStatus.collectAsStateWithLifecycle()
     var importMenu by remember { mutableStateOf(false) }
     var guide by remember { mutableStateOf(false) }
 
@@ -55,6 +56,11 @@ fun PatrimonioApp(db: Db, vm: MainViewModel, onImport: () -> Unit) {
             db.portfolio(k).instruments.mapNotNull { i -> i.symbol?.let { HistItem(db.priceKey(k, i.name), i.name, it, c, i.avgCost) } }
         }
     }
+    val missingSymbols = remember(db) {
+        listOf(AZIONI, MONETARI).flatMap { k -> db.portfolio(k).instruments.filter { it.symbol == null }.map { it.name } }
+    }
+    // entrando nelle schede dei titoli o nello storico si aggiornano subito quotazioni e simboli
+    LaunchedEffect(tab) { if (tab in 1..3) vm.refreshQuotes() }
     val currentVehicle = vehicles.getOrNull(vehIdx.coerceIn(0, (vehicles.size - 1).coerceAtLeast(0)))?.id
 
     fun add() { sheet = when (tab) { 0 -> Sheet.NewMonth; 1 -> Sheet.NewLot(AZIONI); 2 -> Sheet.NewLot(MONETARI); 3 -> null; else -> Sheet.NewFill(currentVehicle) } }
@@ -105,7 +111,7 @@ fun PatrimonioApp(db: Db, vm: MainViewModel, onImport: () -> Unit) {
                         0 -> HomeScreen(bal, onAdd = ::add, onEdit = { sheet = Sheet.EditMonth(it) }, onImport = { importMenu = true }, azNow = azNow, monNow = monNow, isLive = quotes.isNotEmpty(), invGrowth = invGrowth, taxNow = taxNow, taxProj = taxProj)
                         1 -> PortfolioScreen(azioni, Pal.Violet, "azioni", ::add, { sheet = Sheet.EditLot(it) }, { sheet = Sheet.EditPrice(AZIONI, it) }, quotes.filterKeys { it.startsWith("$AZIONI|") }, quoteError, vm::refreshQuotes)
                         2 -> PortfolioScreen(monetari, Pal.Cyan, "monetari", ::add, { sheet = Sheet.EditLot(it) }, { sheet = Sheet.EditPrice(MONETARI, it) }, quotes.filterKeys { it.startsWith("$MONETARI|") }, quoteError, vm::refreshQuotes)
-                        3 -> HistoryScreen(histItems, history, historyLoading, historyError, vm::loadHistory)
+                        3 -> HistoryScreen(histItems, history, historyLoading, historyError, vm::loadHistory, missingSymbols, symbolStatus) { vm.refreshQuotes(force = true) }
                         else -> FuelScreen(vehicles, vehIdx, { vehIdx = it }, { sheet = Sheet.NewFill(it ?: currentVehicle).takeIf { _ -> it != null } ?: Sheet.NewFill(null) }, { sheet = Sheet.EditFill(it) }, { sheet = Sheet.EditVehicle(it) })
                     }
                 }

@@ -61,7 +61,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
-    private val resolveTried = HashSet<String>()
+    private val resolveAt = HashMap<String, Long>()   // ultimo tentativo di ricerca simbolo (si riprova ogni 5 minuti)
+    private var again: Boolean? = null               // richiesta arrivata mentre un aggiornamento era in corso
+    val symbolStatus = MutableStateFlow<String?>(null)
 
     /** Prova i possibili simboli (es. VWCE.DE, XEON.DE) e tiene il primo il cui prezzo è vicino a quello del foglio. */
     private fun resolveSymbol(price: Double, hints: List<String>): String? {
@@ -73,23 +75,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Aggiorna le quotazioni in tempo reale degli strumenti che hanno un simbolo; il prezzo attuale viene salvato. */
-    fun refreshQuotes() {
-        if (quoting) return
+    fun refreshQuotes(force: Boolean = false) {
+        if (quoting) { again = (again == true) || force; return }
         quoting = true
         viewModelScope.launch {
             try {
-                // 1) simboli ancora da trovare (import dal foglio): una sola volta per sessione
+                // 1) simboli ancora da trovare (import dal foglio): si riprova ogni 5 minuti, o subito se richiesto
                 val d0 = _db.value
                 val pending = listOf(AZIONI, MONETARI).flatMap { k ->
                     d0.portfolio(k).instruments.mapNotNull { i ->
                         val key = d0.priceKey(k, i.name)
                         val hints = d0.symbolHints[key]
-                        if (d0.symbols[key] == null && !hints.isNullOrEmpty() && resolveTried.add(key)) Triple(key, i.price, hints) else null
+                        val now = System.currentTimeMillis()
+                        if (d0.symbols[key] == null && !hints.isNullOrEmpty() && (force || now - (resolveAt[key] ?: 0L) > 5 * 60_000L)) {
+                            resolveAt[key] = now
+                            Triple(key, i.price, hints)
+                        } else null
                     }
                 }
                 if (pending.isNotEmpty()) {
+                    symbolStatus.value = "Cerco i simboli di quotazione…"
                     val found = withContext(Dispatchers.IO) { pending.mapNotNull { (key, price, h) -> resolveSymbol(price, h)?.let { key to it } } }
                     if (found.isNotEmpty()) mutate { db -> db.copy(symbols = db.symbols + found) }
+                    val missing = pending.map { it.first } - found.map { it.first }.toSet()
+                    symbolStatus.value = if (missing.isEmpty()) null else
+                        "Non riesco a trovare il simbolo di " + missing.joinToString(", ") { it.substringAfter('|').take(24) } +
+                            " (connessione assente o Yahoo non raggiungibile). Riprova, oppure impostalo a mano: scheda Azioni/Monetari → tocca lo strumento → simbolo (es. VWCE.DE)."
                 }
                 // 2) quotazioni
                 val d = _db.value
@@ -116,6 +127,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 quoteError.value = errors.firstOrNull()
             } finally {
                 quoting = false
+                again?.let { f -> again = null; refreshQuotes(f) }
             }
         }
     }
@@ -211,6 +223,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun confirmImport() {
         importPreview.value?.let { p ->
             mutate { p.result.db }
+            refreshQuotes(force = true)   // subito dopo l'import: trova i simboli e legge le quotazioni
             message.value = "Importati ${p.result.months} mesi, ${p.result.vehicles} veicoli (${p.result.fills} rifornimenti) e ${p.result.lots} acquisti."
         }
         importPreview.value = null

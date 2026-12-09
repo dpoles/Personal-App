@@ -14,8 +14,15 @@ data class Quote(val price: Double, val prevClose: Double?, val currency: String
 
 /** Quotazioni da Yahoo Finance (endpoint pubblico, senza chiavi). Simboli es. VWCE.DE, XEON.DE (Xetra, in euro). */
 object QuoteApi {
-    fun fetch(symbol: String): Quote {
-        val url = "https://query1.finance.yahoo.com/v8/finance/chart/${java.net.URLEncoder.encode(symbol, "UTF-8")}?range=1d&interval=1d"
+    /** Prova prima query1 e, se fallisce per la rete, query2 (stesso servizio). */
+    fun fetch(symbol: String): Quote =
+        runCatching { fetchFrom("query1", symbol) }.getOrElse { first ->
+            if ("non trovato" in (first.message ?: "")) throw first
+            runCatching { fetchFrom("query2", symbol) }.getOrElse { throw first }
+        }
+
+    private fun fetchFrom(host: String, symbol: String): Quote {
+        val url = "https://$host.finance.yahoo.com/v8/finance/chart/${java.net.URLEncoder.encode(symbol, "UTF-8")}?range=1d&interval=1d"
         val c = URL(url).openConnection() as HttpURLConnection
         c.setRequestProperty("User-Agent", "Mozilla/5.0")
         c.connectTimeout = 10000; c.readTimeout = 15000
